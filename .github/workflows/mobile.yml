@@ -59,6 +59,8 @@ jobs:
 
   android:
     if: ${{ inputs.android && !inputs.make_upload_key }}
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -86,6 +88,19 @@ jobs:
         with:
           name: bettorseye-android-${{ inputs.version }}-${{ github.run_number }}
           path: android/app/build/outputs/bundle/release/app-release.aab
+      # Also put the bundle on the play-aab branch, so it can be added to Play Console from a
+      # browser (raw.githubusercontent.com). The bundle holds no secrets: it is the same file
+      # Google Play hands out to every user.
+      - name: Publish the bundle to the play-aab branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N="bettorseye-${{ inputs.version }}-${{ github.run_number }}.aab"
+          mkdir -p "$RUNNER_TEMP/pa" && cp android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/pa/$N"
+          cd "$RUNNER_TEMP/pa" && git init -q -b play-aab && git add "$N"
+          git -c user.name=ci -c user.email=ci@bettorseye.com commit -qm "Play bundle $N"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" play-aab
+          echo "Bundle: https://raw.githubusercontent.com/${{ github.repository }}/play-aab/$N"
 
   ios:
     if: ${{ inputs.ios && !inputs.make_upload_key }}
